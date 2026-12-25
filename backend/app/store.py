@@ -66,6 +66,11 @@ def product_create(data: dict) -> dict:
         "category": data.get("category", "gold"),
         "weight": float(data.get("weight", 0)),
         "making_charges": float(data.get("making_charges", 0)),
+        "making_charges_percent": (
+            float(data["making_charges_percent"])
+            if data.get("making_charges_percent") is not None
+            else None
+        ),
         "metal_type": data.get("metal_type", "Gold"),
         "purity": data.get("purity"),
         "product_type": data.get("product_type", "Ring"),
@@ -92,8 +97,8 @@ def product_update(id: str, data: dict) -> Optional[dict]:
         
         update_fields = {}
         allowed = [
-            "name", "category", "weight", "making_charges", "metal_type",
-            "purity", "product_type", "diamond_weight", "images",
+            "name", "category", "weight", "making_charges", "making_charges_percent",
+            "metal_type", "purity", "product_type", "diamond_weight", "images",
             "category_id", "category_ancestors",
         ]
         
@@ -101,6 +106,8 @@ def product_update(id: str, data: dict) -> Optional[dict]:
             if key in data:
                 if key in ["weight", "making_charges"]:
                     update_fields[key] = float(data[key]) if data[key] is not None else 0
+                elif key == "making_charges_percent":
+                    update_fields[key] = float(data[key]) if data[key] is not None else None
                 elif key == "diamond_weight":
                     update_fields[key] = float(data[key]) if data[key] is not None else None
                 else:
@@ -168,25 +175,37 @@ def rates_get() -> dict:
 
 
 def rates_update(updates: dict) -> dict:
-    """Update metal rates in MongoDB."""
+    """Update metal rates in MongoDB. Notify customers only when a rate changes."""
+    from app.rate_alerts import notify_metal_rates_updated, rates_materially_changed
+
     try:
         db = get_db()
-        current = rates_get()
-        
+        previous = rates_get()
+        current = dict(previous)
+
         for k, v in updates.items():
             if k in current and v is not None:
                 current[k] = float(v)
-        
+
+        if not rates_materially_changed(previous, current):
+            return previous
+
         current["updated_at"] = _now()
-        
+
         db["metal_rates"].update_one(
             {"_id": "current"},
             {"$set": current},
             upsert=True
         )
-        return rates_get()
+        saved = rates_get()
     except Exception:
         return rates_get()
+
+    try:
+        notify_metal_rates_updated(saved)
+    except Exception as exc:
+        print(f"⚠ Could not start rate-update notification: {exc}")
+    return saved
 
 
 # ─── Legacy Kitty Functions (redirects to kitty_store.py) ────────────────────

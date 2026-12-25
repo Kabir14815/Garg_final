@@ -7,6 +7,7 @@ class ProductBase(BaseModel):
     category: str  # gold, silver, diamond, bronze (legacy metal bucket)
     weight: float = 0
     making_charges: float = 0
+    making_charges_percent: Optional[float] = None
     metal_type: str  # Gold, Silver, Diamond, Bronze
     purity: Optional[str] = None  # 24K, 22K, 18K, 14K for gold
     product_type: str = "Ring"  # Ring, Necklace, Chain, etc.
@@ -25,6 +26,7 @@ class ProductUpdate(BaseModel):
     category: Optional[str] = None
     weight: Optional[float] = None
     making_charges: Optional[float] = None
+    making_charges_percent: Optional[float] = None
     metal_type: Optional[str] = None
     purity: Optional[str] = None
     product_type: Optional[str] = None

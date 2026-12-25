@@ -4,29 +4,14 @@ import { motion, useReducedMotion } from 'framer-motion'
 import {
   PURITIES,
   MIN_ORDER_VALUE,
-  GST_RATE,
 } from '../data/shopData'
 import { useMetalRates } from '../context/MetalRatesContext'
 import { getProducts, getCategoryTree } from '../api/client'
+import { calcPrice } from '../utils/productPrice'
 import './ShopPage.css'
 
 function calcFinalPrice(product, rates) {
-  const rate = (product.metalRate != null && product.metalRate > 0)
-    ? product.metalRate
-    : (product.category === 'gold' && product.purity === '24K' ? rates.gold24k
-      : product.category === 'gold' && product.purity === '22K' ? rates.gold22k
-      : product.category === 'gold' && product.purity === '18K' ? Math.round(rates.gold22k * 0.83)
-      : product.category === 'gold' && product.purity === '14K' ? Math.round(rates.gold24k * (14 / 24))
-      : product.category === 'silver' ? rates.silver
-      : product.category === 'diamond' ? rates.diamondIndex
-      : 0)
-  const metalValue = product.category === 'diamond'
-    ? (product.diamondWeight || 0) * rate
-    : (product.weight || 0) * rate
-  const making = product.makingCharges || 0
-  const beforeGst = metalValue + making
-  const gst = beforeGst * GST_RATE
-  return Math.round(beforeGst + gst)
+  return calcPrice(product, rates).final
 }
 
 function productInCategory(product, categoryId) {

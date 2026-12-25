@@ -1,36 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
-import { GST_RATE, MIN_ORDER_VALUE } from '../data/shopData'
+import { MIN_ORDER_VALUE } from '../data/shopData'
 import { useMetalRates } from '../context/MetalRatesContext'
 import { getProduct } from '../api/client'
 import { openWhatsAppOrder } from '../utils/whatsappOrder'
+import { calcPrice } from '../utils/productPrice'
 import './ProductPage.css'
-
-function calcPrice(product, rates) {
-  const rate = (product.metalRate != null && product.metalRate > 0)
-    ? product.metalRate
-    : (product.category === 'gold' && product.purity === '24K' ? rates.gold24k
-      : product.category === 'gold' && product.purity === '22K' ? rates.gold22k
-      : product.category === 'gold' && product.purity === '18K' ? Math.round(rates.gold22k * 0.83)
-      : product.category === 'gold' && product.purity === '14K' ? Math.round(rates.gold24k * (14 / 24))
-      : product.category === 'silver' ? rates.silver
-      : product.category === 'diamond' ? rates.diamondIndex
-      : 0)
-  const metalValue = product.category === 'diamond'
-    ? (product.diamondWeight || 0) * rate
-    : (product.weight || 0) * rate
-  const making = product.makingCharges || 0
-  const beforeGst = metalValue + making
-  const gst = beforeGst * GST_RATE
-  return {
-    metalValue: Math.round(metalValue),
-    makingCharges: making,
-    gst: Math.round(gst),
-    final: Math.round(beforeGst + gst),
-    ratePerGram: rate,
-  }
-}
 
 export default function ProductPage() {
   const { productId } = useParams()
@@ -142,7 +118,7 @@ export default function ProductPage() {
                   </tr>
                 )}
                 <tr>
-                  <td>Making charges</td>
+                  <td>Making charges{price.makingPercent != null ? ` (${price.makingPercent}%)` : ''}</td>
                   <td>₹{price.makingCharges.toLocaleString('en-IN')}</td>
                 </tr>
                 <tr>
@@ -156,7 +132,7 @@ export default function ProductPage() {
               </tbody>
             </table>
             <p className="price-formula">
-              Final Price = (Metal Weight × Current Rate) + Making Charges + GST
+              Final Price = (Metal Weight × Current Rate) + Making Charges + GST. Making charges are a percentage of the metal value.
             </p>
           </div>
 

@@ -40,6 +40,7 @@ import {
   deleteCategory,
 } from '../api/client'
 import { useMetalRates } from '../context/MetalRatesContext'
+import { calcPrice, makingPercentForForm } from '../utils/productPrice'
 import { useAuth } from '../context/AuthContext'
 import {
   PURITIES,
@@ -384,6 +385,7 @@ function ProductCategoryPicker({ tree, valueId, onChange }) {
 }
 
 function ProductForm({ title, initial, onSave, onCancel, formError, onFormError }) {
+  const { rates } = useMetalRates()
   const [form, setForm] = useState(initial || emptyProduct)
   const [tree, setTree] = useState([])
 
@@ -419,10 +421,19 @@ function ProductForm({ title, initial, onSave, onCancel, formError, onFormError 
       onFormError?.('Please select a category (and subgroup if needed)')
       return
     }
+    const percent = Number(form.makingCharges) || 0
+    const priced = calcPrice({
+      category: form.category,
+      purity: form.purity || null,
+      weight: Number(form.weight) || 0,
+      diamondWeight: form.diamondWeight ? Number(form.diamondWeight) : null,
+      makingChargesPercent: percent,
+    }, rates)
     const payload = {
       ...form,
       weight: Number(form.weight) || 0,
-      makingCharges: Number(form.makingCharges) || 0,
+      makingCharges: priced.makingCharges,
+      makingChargesPercent: percent,
       diamondWeight: form.diamondWeight ? Number(form.diamondWeight) : null,
       purity: form.purity || null,
       images: Array.isArray(form.images) ? form.images : [],
@@ -436,6 +447,17 @@ function ProductForm({ title, initial, onSave, onCancel, formError, onFormError 
     || (form.metalType || '').toLowerCase() === 'gold'
   const isDiamond = (form.category || '').toLowerCase() === 'diamond'
     || (form.metalType || '').toLowerCase() === 'diamond'
+  const preview = calcPrice({
+    category: form.category,
+    purity: form.purity || null,
+    weight: Number(form.weight) || 0,
+    diamondWeight: form.diamondWeight ? Number(form.diamondWeight) : null,
+    makingChargesPercent: form.makingCharges === '' ? 0 : Number(form.makingCharges) || 0,
+  }, rates)
+  const percentLabel = form.makingCharges === '' ? '0' : String(form.makingCharges)
+  const pricePreview = preview.metalValue > 0
+    ? `${percentLabel}% of ₹${preview.metalValue.toLocaleString('en-IN')} metal value = ₹${preview.makingCharges.toLocaleString('en-IN')} making. Final price ₹${preview.final.toLocaleString('en-IN')} including GST.`
+    : 'Enter weight and purity to calculate the making charge and final price from today’s metal rate.'
 
   return (
     <form className="admin-form product-form" onSubmit={handleSubmit}>
@@ -476,10 +498,19 @@ function ProductForm({ title, initial, onSave, onCancel, formError, onFormError 
           </div>
         )}
         <div className="form-row">
-          <label>Making charges (₹)</label>
-          <input type="number" min="0" value={form.makingCharges} onChange={(e) => set('makingCharges', e.target.value)} />
+          <label>Making charges (%)</label>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.makingCharges}
+            onChange={(e) => set('makingCharges', e.target.value)}
+          />
         </div>
       </div>
+      <p className="form-hint-inline">
+        {pricePreview}
+      </p>
 
       <AdminProductImages
         images={form.images || []}
@@ -1626,7 +1657,7 @@ export default function AdminPage() {
                 name: editingProduct.name,
                 category: editingProduct.category,
                 weight: editingProduct.weight ?? '',
-                makingCharges: editingProduct.makingCharges ?? '',
+                makingCharges: makingPercentForForm(editingProduct, rates),
                 metalType: editingProduct.metalType || 'Gold',
                 purity: editingProduct.purity ?? '',
                 type: editingProduct.type || 'Ring',
@@ -1655,7 +1686,7 @@ export default function AdminPage() {
                     <th>Category</th>
                     <th>Metal / Purity</th>
                     <th>Weight</th>
-                    <th>Making (₹)</th>
+                    <th>Making</th>
                     <th>Images</th>
                     <th>Actions</th>
                   </tr>
@@ -1667,7 +1698,11 @@ export default function AdminPage() {
                       <td><span className={`category-pill cat-${p.category}`}>{p.category}</span></td>
                       <td>{p.metalType}{p.purity ? ` (${p.purity})` : ''}</td>
                       <td>{p.weight ? `${p.weight}g` : p.diamondWeight ? `${p.diamondWeight}ct` : '—'}</td>
-                      <td>₹{(p.makingCharges || 0).toLocaleString('en-IN')}</td>
+                      <td>
+                        {p.makingChargesPercent != null
+                          ? `${p.makingChargesPercent}%`
+                          : `₹${(p.makingCharges || 0).toLocaleString('en-IN')}`}
+                      </td>
                       <td>{(p.images || []).length}</td>
                       <td>
                         <button
@@ -1703,7 +1738,7 @@ export default function AdminPage() {
           <div className="admin-section-header">
             <div>
               <h2>Metal Rates</h2>
-              <p className="admin-section-sub">Changes here instantly update all product prices on the site.</p>
+              <p className="admin-section-sub">Saving a change updates product prices and sends a push notification to all app users.</p>
             </div>
           </div>
           <form className="admin-form rates-form" onSubmit={handleSaveRates}>

@@ -401,7 +401,7 @@ def _compute_rates() -> Optional[dict[str, float]]:
 def refresh_if_stale() -> None:
     """Update in-memory rates when TTL expired; retry soon after failures (not after full TTL)."""
     global _last_refresh_attempt, _last_refresh_ok
-    from app.store import metal_rates
+    from app.store import rates_update
 
     now = time.time()
     with _lock:
@@ -425,8 +425,11 @@ def refresh_if_stale() -> None:
     if not new_rates:
         return
 
+    try:
+        rates_update(new_rates)
+    except Exception as e:
+        logger.exception("live_rates persist: %s", e)
+        return
+
     with _lock:
         _last_refresh_ok = time.time()
-        for k, v in new_rates.items():
-            if k in metal_rates and v is not None:
-                metal_rates[k] = float(v)

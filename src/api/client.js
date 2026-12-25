@@ -1,5 +1,5 @@
 // Same live API the Flutter app uses. Override locally with VITE_API_URL if needed.
-const PRODUCTION_API_BASE = 'https://garg-final.onrender.com'
+const PRODUCTION_API_BASE = 'https://garg-final-cd0i.onrender.com'
 const _raw = import.meta.env.VITE_API_URL
 const API_BASE = (
   typeof _raw === 'string' && _raw.trim() ? _raw.trim() : PRODUCTION_API_BASE
@@ -93,6 +93,7 @@ function productFromApi(p) {
     type: p.product_type || p.type || 'Ring',
     weight: p.weight ?? 0,
     makingCharges: p.making_charges ?? 0,
+    makingChargesPercent: p.making_charges_percent ?? null,
     metalType: p.metal_type,
     diamondWeight: p.diamond_weight ?? null,
     images: (p.images ?? []).map(toPublicImageUrl),
@@ -107,6 +108,9 @@ function productToApi(p) {
     category: p.category,
     weight: Number(p.weight) || 0,
     making_charges: Number(p.makingCharges) ?? 0,
+    making_charges_percent: p.makingChargesPercent == null || p.makingChargesPercent === ''
+      ? null
+      : Number(p.makingChargesPercent),
     metal_type: p.metalType,
     purity: p.purity || null,
     product_type: p.type || p.product_type || 'Ring',
