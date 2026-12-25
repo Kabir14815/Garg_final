@@ -447,6 +447,7 @@ from app.schemas import (
     FullUserResponse,
     DirectSignupRequest,
     DirectSignupResponse,
+    DeleteAccountRequest,
 )
 
 
@@ -510,6 +511,20 @@ def login_with_password_endpoint(body: LoginWithPasswordRequest):
         return FullUserResponse(**user)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/auth/delete-account")
+def delete_account_endpoint(body: DeleteAccountRequest):
+    """Permanently delete a customer account and the data tied to it."""
+    from app.email_otp import delete_user_account
+
+    try:
+        delete_user_account(body.user_id, body.phone, body.password)
+    except ValueError as e:
+        message = str(e)
+        status = 401 if message == "Incorrect password" else 400
+        raise HTTPException(status_code=status, detail=message)
+    return {"ok": True}
 
 
 @app.post("/api/auth/signup-direct", response_model=DirectSignupResponse)

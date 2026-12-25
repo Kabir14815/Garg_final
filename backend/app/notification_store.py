@@ -30,35 +30,84 @@ def _str_id(doc: dict) -> dict:
 def register_device(
     token: str,
     platform: str,
+    device_id: Optional[str] = None,
     user_id: Optional[str] = None,
     user_email: Optional[str] = None,
     user_phone: Optional[str] = None,
 ) -> dict:
+    """Keep one token per device. A new token replaces the previous one."""
     coll = get_device_tokens_collection()
     now = _now()
     platform = (platform or "unknown").strip().lower()
     if platform not in ("android", "ios"):
         platform = "unknown"
+    device_id = (device_id or "").strip() or None
+    uid = (user_id or "").strip()
+    email = (user_email or "").strip().lower()
+    phone = (user_phone or "").strip()
 
     update = {
         "token": token,
         "platform": platform,
         "updated_at": now,
     }
-    if user_id is not None:
-        update["user_id"] = user_id or None
-    if user_email is not None:
-        update["user_email"] = (user_email or "").strip().lower() or None
-    if user_phone is not None:
-        update["user_phone"] = (user_phone or "").strip() or None
+    if device_id:
+        update["device_id"] = device_id
+    if uid:
+        update["user_id"] = uid
+    if email:
+        update["user_email"] = email
+    if phone:
+        update["user_phone"] = phone
 
     coll.update_one(
         {"token": token},
         {"$set": update, "$setOnInsert": {"created_at": now}},
         upsert=True,
     )
+    _drop_replaced_tokens(
+        token=token,
+        platform=platform,
+        device_id=device_id,
+        user_id=uid,
+        user_phone=phone,
+    )
     doc = coll.find_one({"token": token})
     return _str_id(dict(doc)) if doc else update
+
+
+def _drop_replaced_tokens(
+    *,
+    token: str,
+    platform: str,
+    device_id: Optional[str],
+    user_id: str,
+    user_phone: str,
+) -> None:
+    """Remove older tokens for this device, and leftover tokens from before device ids."""
+    clauses = []
+    if device_id:
+        clauses.append({"device_id": device_id})
+    legacy = {
+        "platform": platform,
+        "$or": [
+            {"device_id": None},
+            {"device_id": ""},
+            {"device_id": {"$exists": False}},
+        ],
+    }
+    identity = []
+    if user_id:
+        identity.append({"user_id": user_id})
+    if user_phone:
+        identity.append({"user_phone": user_phone})
+    if identity:
+        clauses.append({"$and": [legacy, {"$or": identity}]})
+    if not clauses:
+        return
+    get_device_tokens_collection().delete_many(
+        {"token": {"$ne": token}, "$or": clauses}
+    )
 
 
 def attach_user(

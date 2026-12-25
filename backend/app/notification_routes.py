@@ -53,6 +53,7 @@ def register_device_endpoint(body: DeviceRegisterRequest):
     register_device(
         token=token,
         platform=body.platform,
+        device_id=body.device_id,
         user_id=body.user_id,
         user_email=body.user_email,
         user_phone=body.user_phone,

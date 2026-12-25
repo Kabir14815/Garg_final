@@ -206,6 +206,13 @@ class FullUserResponse(BaseModel):
     is_verified: bool = True
 
 
+class DeleteAccountRequest(BaseModel):
+    """Permanently delete the signed-in customer and their personal data."""
+    user_id: str
+    phone: str = ""
+    password: str
+
+
 # ─── Kitty Savings Scheme ────────────────────────────────────────────────────
 
 class KittyPlanBase(BaseModel):
@@ -296,6 +303,7 @@ class KittyMemberWithPlan(KittyMemberResponse):
 class DeviceRegisterRequest(BaseModel):
     token: str
     platform: str = "unknown"  # android | ios
+    device_id: Optional[str] = None
     user_id: Optional[str] = None
     user_email: Optional[str] = None
     user_phone: Optional[str] = None

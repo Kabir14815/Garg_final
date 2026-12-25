@@ -10,7 +10,7 @@ backend/uploads/
 # Python
 backend/venv/
 backend/firebase-admin.json
-backend/config.py
+
 __pycache__/
 *.py[cod]
 *.pyo

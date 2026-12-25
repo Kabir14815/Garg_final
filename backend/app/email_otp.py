@@ -634,3 +634,102 @@ def login_with_identifier(identifier: str, password: str) -> Optional[dict]:
         "is_admin": user.get("is_admin", False),
         "is_verified": True,
     }
+
+
+def _phone_variants(phone: str) -> list[str]:
+    raw = (phone or "").strip()
+    digits = "".join(c for c in raw if c.isdigit())
+    values: list[str] = []
+    for item in (raw, digits, digits[-10:] if len(digits) >= 10 else ""):
+        if item and item not in values:
+            values.append(item)
+    return values
+
+
+def delete_user_account(user_id: str, phone: str, password: str) -> None:
+    """Delete the customer account and the personal data tied to it."""
+    from bson import ObjectId
+    from bson.errors import InvalidId
+
+    from db import (
+        get_audit_logs_collection,
+        get_device_tokens_collection,
+        get_email_otp_collection,
+        get_kitty_enrollments_collection,
+        get_kitty_installments_collection,
+        get_kitty_ledger_collection,
+        get_kitty_withdrawals_collection,
+        get_user_notifications_collection,
+        get_users_collection,
+    )
+
+    user_id = (user_id or "").strip()
+    password = password or ""
+    if not user_id or not password:
+        raise ValueError("Account and password are required")
+    try:
+        oid = ObjectId(user_id)
+    except InvalidId:
+        raise ValueError("Account not found")
+
+    user = get_users_collection().find_one({"_id": oid})
+    if not user:
+        raise ValueError("Account not found")
+    if user.get("is_admin"):
+        raise ValueError("This account cannot be deleted from the app")
+
+    stored_phones = _phone_variants(str(user.get("phone") or ""))
+    given_phones = _phone_variants(phone)
+    if stored_phones and not set(stored_phones) & set(given_phones):
+        raise ValueError("Account not found")
+
+    password_hash = user.get("password_hash")
+    if not password_hash or not _verify_password(password, password_hash):
+        raise ValueError("Incorrect password")
+
+    email = normalize_email(user.get("email")) if user.get("email") else ""
+    phones = list(dict.fromkeys(stored_phones + given_phones))
+    emails = [email] if email else []
+
+    identity = []
+    if phones:
+        identity.append({"user_phone": {"$in": phones}})
+        identity.append({"phone": {"$in": phones}})
+    if emails:
+        identity.append({"user_email": {"$in": emails}})
+        identity.append({"email": {"$in": emails}})
+    identity.append({"user_id": user_id})
+
+    enrollments = list(
+        get_kitty_enrollments_collection().find(
+            {"$or": identity},
+            {"_id": 1},
+        )
+    )
+    enrollment_ids = [str(doc["_id"]) for doc in enrollments]
+    if enrollment_ids:
+        child_query = {"enrollment_id": {"$in": enrollment_ids}}
+        get_kitty_installments_collection().delete_many(child_query)
+        get_kitty_withdrawals_collection().delete_many(child_query)
+        get_kitty_ledger_collection().delete_many(child_query)
+        get_kitty_enrollments_collection().delete_many(
+            {"_id": {"$in": [doc["_id"] for doc in enrollments]}}
+        )
+
+    get_device_tokens_collection().delete_many({"$or": identity})
+    get_user_notifications_collection().delete_many({"$or": identity})
+    if emails:
+        get_email_otp_collection().delete_many({"email": {"$in": emails}})
+
+    audit_clauses = [{"performed_by": {"$in": phones + emails + [user_id]}}]
+    if enrollment_ids:
+        audit_clauses.append({"entity_id": {"$in": enrollment_ids}})
+    if phones:
+        audit_clauses.append({"old_value.user_phone": {"$in": phones}})
+        audit_clauses.append({"new_value.user_phone": {"$in": phones}})
+    if emails:
+        audit_clauses.append({"old_value.user_email": {"$in": emails}})
+        audit_clauses.append({"new_value.user_email": {"$in": emails}})
+    get_audit_logs_collection().delete_many({"$or": audit_clauses})
+
+    get_users_collection().delete_one({"_id": oid})

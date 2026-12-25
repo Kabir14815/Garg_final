@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
@@ -1237,6 +1237,9 @@ export default function AdminPage() {
   const [kittyStats, setKittyStats] = useState(null)
   const [kittyWithdrawals, setKittyWithdrawals] = useState([])
   const [kittyLoading, setKittyLoading] = useState(false)
+  const [kittyReady, setKittyReady] = useState(false)
+  const [kittyRefreshing, setKittyRefreshing] = useState(false)
+  const kittyReadyRef = useRef(false)
   const [kittyError, setKittyError] = useState(null)
   const [kittyFormMode, setKittyFormMode] = useState(null)
   const [editingPlan, setEditingPlan] = useState(null)
@@ -1285,8 +1288,13 @@ export default function AdminPage() {
 
   // ── Load kitty data ──
   const loadKitty = useCallback(() => {
-    setKittyLoading(true)
-    setKittyError(null)
+    const isFirst = !kittyReadyRef.current
+    if (isFirst) {
+      setKittyLoading(true)
+      setKittyError(null)
+    } else {
+      setKittyRefreshing(true)
+    }
     Promise.allSettled([
       getAdminKittyPlans(true).catch(() => getKittyPlans()),
       getKittyMembers(),
@@ -1306,9 +1314,15 @@ export default function AdminPage() {
           const failed = [plansR, membersR, statsR, withdrawalsR]
             .find((r) => r.status === 'rejected')
           if (failed) setKittyError(failed.reason?.message || 'Failed to load some kitty data')
+          else setKittyError(null)
         }
       })
-      .finally(() => setKittyLoading(false))
+      .finally(() => {
+        kittyReadyRef.current = true
+        setKittyReady(true)
+        setKittyLoading(false)
+        setKittyRefreshing(false)
+      })
   }, [])
 
   useEffect(() => { if (tab === 'kitty') loadKitty() }, [tab, loadKitty])
@@ -1804,14 +1818,17 @@ export default function AdminPage() {
           <div className="admin-section-header">
             <div>
               <h2>Kitty Savings Scheme</h2>
-              <p className="admin-section-sub">Manage savings plans, enrollments, installments, and withdrawals.</p>
+              <p className="admin-section-sub">
+                Manage savings plans, enrollments, installments, and withdrawals.
+                {kittyRefreshing ? ' Updating…' : ''}
+              </p>
             </div>
           </div>
 
           {kittyError && <p className="admin-error">{kittyError}</p>}
-          {kittyLoading && <div className="admin-loading">Loading kitty data…</div>}
+          {kittyLoading && !kittyReady && <div className="admin-loading">Loading kitty data…</div>}
 
-          {!kittyLoading && (
+          {kittyReady && (
             <>
               <EnhancedKittyStats stats={kittyStats} />
 
@@ -1839,7 +1856,9 @@ export default function AdminPage() {
                 <div>
                   <div className="kitty-sub-header">
                     <h3>Enrollment Requests Awaiting Approval</h3>
-                    <button type="button" className="btn-sm btn-outline" onClick={loadKitty}>Refresh</button>
+                    <button type="button" className="btn-sm btn-outline" onClick={loadKitty} disabled={kittyRefreshing}>
+                      {kittyRefreshing ? 'Updating…' : 'Refresh'}
+                    </button>
                   </div>
                   
                   {pendingEnrollments.length === 0 ? (
